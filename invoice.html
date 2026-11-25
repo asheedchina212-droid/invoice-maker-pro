@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InvoicePro - فواتير احترافية</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+        
+        body { background: #eef2f5; margin: 0; padding: 15px; display: block; min-height: 100vh; }
+        .container { width: 100%; max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+        
+        h2 { text-align: center; color: #2c3e50; margin-bottom: 20px; font-size: 20px; font-weight: 800; }
+        .form-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 5px; color: #34495e; font-weight: 600; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; background: #f9f9f9; }
+        input:focus, select:focus { border-color: #4facfe; outline: none; background: #fff; }
+        
+        .row { display: flex; flex-wrap: wrap; gap: 10px; }
+        .row .form-group { flex: 1 1 calc(50% - 10px); }
+        .row-3 .form-group { flex: 1 1 calc(33.33% - 10px); }
+        @media (max-width: 500px) { .row .form-group, .row-3 .form-group { flex: 1 1 100%; } }
+        
+        .btn { width: 100%; padding: 14px; background: #2980b9; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .btn:hover { background: #3498db; }
+
+        /* ===== قالب الفاتورة (معزول تماماً) ===== */
+        .pdf-hider { 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            width: 794px; 
+            height: 1123px; 
+            z-index: -9999; 
+            opacity: 0.01; /* جعلها شبه شفافة لكي يقرأها المتصفح لكن لا يراها المستخدم */
+            pointer-events: none;
+        }
+        
+        #invoice-template { 
+            width: 794px; 
+            height: 1123px;
+            background: #ffffff; 
+            direction: rtl; 
+            text-align: right; 
+            color: #333;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* الترويسة */
+        .inv-header { background: #2c3e50; color: white; padding: 30px 40px; display: flex; justify-content: space-between; align-items: center; }
+        .title-box { display: flex; flex-direction: column; align-items: flex-end; }
+        .inv-title { font-size: 42px; margin: 0; font-weight: 800; line-height: 1.2; }
+        .inv-title-en { font-size: 16px; margin: 5px 0 0 0; color: #bdc3c7; letter-spacing: 6px; font-weight: 600; }
+        
+        .inv-info { text-align: left; font-size: 15px; line-height: 1.6; display: flex; flex-direction: column; align-items: flex-start; }
+        .inv-info strong { color: #4facfe; }
+        
+        /* 💡 الشعار المباشر (بدون أي صندوق) */
+        #invLogo { 
+            max-height: 80px; /* أقصى ارتفاع */
+            max-width: 200px; /* أقصى عرض */
+            object-fit: contain; 
+            margin-bottom: 10px;
+        }
+
+        .inv-body { padding: 40px; flex-grow: 1; }
+        .inv-details { display: flex; justify-content: space-between; margin-bottom: 30px; }
+        .inv-details div { flex: 1; }
+        .inv-details h4 { color: #7f8c8d; margin-bottom: 5px; font-size: 14px; }
+        .inv-details p { margin: 0; font-size: 18px; font-weight: 600; color: #2c3e50; }
+        
+        .inv-table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+        .inv-table th { background: #f4f6f8; color: #2c3e50; padding: 15px; text-align: right; border-bottom: 2px solid #e0e6ed; font-size: 16px; }
+        .inv-table td { padding: 15px; border-bottom: 1px solid #e0e6ed; font-size: 16px; color: #555; }
+        
+        .inv-summary { width: 50%; float: left; background: #f8fafc; padding: 20px; border-radius: 10px; border: 1px solid #e0e6ed; }
+        .inv-summary-row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 16px; color: #555; }
+        .inv-summary-total { display: flex; justify-content: space-between; margin-top: 15px; padding-top: 15px; border-top: 2px dashed #bdc3c7; font-size: 22px; font-weight: 800; color: #2c3e50; }
+        .inv-summary-total span:last-child { color: #27ae60; }
+        
+        .inv-footer { clear: both; margin-top: 50px; text-align: center; color: #95a5a6; font-size: 14px; border-top: 1px solid #e0e6ed; padding-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🧾 إنشاء فاتورة احترافية</h2>
+    
+    <div class="form-group">
+        <label>شعار الشركة (اختياري):</label>
+        <input type="file" id="logoUpload" accept="image/*">
+    </div>
+
+    <div class="row">
+        <div class="form-group">
+            <label>اسم شركتك:</label>
+            <input type="text" id="myName" placeholder="شركة الإبداع">
+        </div>
+        <div class="form-group">
+            <label>اسم العميل:</label>
+            <input type="text" id="clientName" placeholder="أحمد محمد">
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>الخدمة / المنتج:</label>
+        <input type="text" id="itemDesc" placeholder="تصميم موقع إلكتروني">
+    </div>
+
+    <div class="row row-3">
+        <div class="form-group">
+            <label>المبلغ:</label>
+            <input type="number" id="amount" placeholder="1000">
+        </div>
+        <div class="form-group">
+            <label>الضريبة (٪):</label>
+            <input type="number" id="tax" value="5">
+        </div>
+        <div class="form-group">
+            <label>العملة:</label>
+            <select id="currency">
+                <option value="USD">دولار (USD)</option>
+                <option value="SAR">ريال (SAR)</option>
+                <option value="AED">درهم (AED)</option>
+                <option value="EGP">جنيه (EGP)</option>
+            </select>
+        </div>
+    </div>
+
+    <button class="btn" onclick="generateInvoice()">توليد وتحميل الفاتورة 📥</button>
+</div>
+
+<!-- الحاوية المعزولة -->
+<div class="pdf-hider">
+    <div id="invoice-template">
+        <div class="inv-header">
+            <div class="title-box">
+                <h1 class="inv-title">فاتورة</h1>
+                <h2 class="inv-title-en">INVOICE</h2>
+            </div>
+            <div class="inv-info">
+                <!-- الشعار المباشر -->
+                <img id="invLogo" src="" style="display: none;">
+                <div style="margin-top: 5px;"><strong>رقم الفاتورة:</strong> <span id="invNumber"></span></div>
+                <div><strong>التاريخ:</strong> <span id="invDate"></span></div>
+            </div>
+        </div>
+        
+        <div class="inv-body">
+            <div class="inv-details">
+                <div>
+                    <h4>من (البائع)</h4>
+                    <p id="invMyName"></p>
+                </div>
+                <div>
+                    <h4>إلى (العميل)</h4>
+                    <p id="invClientName"></p>
+                </div>
+            </div>
+
+            <table class="inv-table">
+                <thead>
+                    <tr>
+                        <th>وصف الخدمة / المنتج</th>
+                        <th>المبلغ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td id="invItemDesc"></td>
+                        <td id="invBaseAmount"></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="inv-summary">
+                <div class="inv-summary-row">
+                    <span>المجموع الفرعي:</span>
+                    <span id="invSubtotal"></span>
+                </div>
+                <div class="inv-summary-row">
+                    <span>الضريبة (<span id="invTaxPercent"></span>%):</span>
+                    <span id="invTaxAmount"></span>
+                </div>
+                <div class="inv-summary-total">
+                    <span>الإجمالي:</span>
+                    <span id="invTotal"></span>
+                </div>
+            </div>
+            
+            <div class="inv-footer">
+                شكراً لتعاملكم معنا. تم إنشاء هذه الفاتورة إلكترونياً.
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let logoDataUrl = "";
+    document.getElementById('logoUpload').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(event) { logoDataUrl = event.target.result; };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    function generateInvoice() {
+        let myName = document.getElementById('myName').value;
+        let clientName = document.getElementById('clientName').value;
+        let itemDesc = document.getElementById('itemDesc').value;
+        let amount = parseFloat(document.getElementById('amount').value) || 0;
+        let taxPercent = parseFloat(document.getElementById('tax').value) || 0;
+        let currency = document.getElementById('currency').value;
+
+        if(!myName || !clientName || !itemDesc || amount <= 0) {
+            alert("الرجاء تعبئة جميع الحقول الأساسية!");
+            return;
+        }
+
+        let taxAmount = (amount * taxPercent) / 100;
+        let total = amount + taxAmount;
+        let invNumber = "INV-" + Math.floor(1000 + Math.random() * 9000);
+
+        document.getElementById('invNumber').innerText = invNumber;
+        document.getElementById('invDate').innerText = new Date().toLocaleDateString('ar-EG');
+        document.getElementById('invMyName').innerText = myName;
+        document.getElementById('invClientName').innerText = clientName;
+        document.getElementById('invItemDesc').innerText = itemDesc;
+        
+        document.getElementById('invBaseAmount').innerText = amount.toFixed(2) + " " + currency;
+        document.getElementById('invSubtotal').innerText = amount.toFixed(2) + " " + currency;
+        document.getElementById('invTaxPercent').innerText = taxPercent;
+        document.getElementById('invTaxAmount').innerText = taxAmount.toFixed(2) + " " + currency;
+        document.getElementById('invTotal').innerText = total.toFixed(2) + " " + currency;
+
+        let logoImg = document.getElementById('invLogo');
+        
+        // إظهار الصورة مباشرة دون أي حاوية
+        if (logoDataUrl) {
+            logoImg.src = logoDataUrl;
+            logoImg.style.display = 'block';
+        } else {
+            logoImg.style.display = 'none';
+        }
+
+        let template = document.getElementById('invoice-template');
+
+        setTimeout(() => {
+            // 💡 إجبار المتصفح على تصوير مقاس A4 بالضبط (794x1123) دون التأثر بشاشة الهاتف
+            html2canvas(template, { 
+                scale: 2, 
+                useCORS: true,
+                backgroundColor: "#ffffff",
+                width: 794,
+                height: 1123,
+                windowWidth: 794,
+                windowHeight: 1123,
+                x: 0,
+                y: 0
+            }).then(canvas => {
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                
+                const imgData = canvas.toDataURL('image/jpeg', 1.0);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                pdf.save(`Invoice_${clientName}.pdf`);
+            });
+        }, 600); 
+    }
+</script>
+</body>
+</html>
